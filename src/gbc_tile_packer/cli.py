@@ -12,9 +12,10 @@ import sys
 from gbc_tile_packer import __version__
 from gbc_tile_packer.analyze import analyze
 from gbc_tile_packer.color import parse_hex_color
+from gbc_tile_packer.debug_png import write_debug_png
 from gbc_tile_packer.errors import UserError
 from gbc_tile_packer.pack import can_export, write_pack
-from gbc_tile_packer.report import analysis_to_json, dumps_analysis, render_report
+from gbc_tile_packer.report import analysis_to_json, render_report
 from gbc_tile_packer.sprites import load_sprites
 from gbc_tile_packer.symbols import c_symbol
 
@@ -53,6 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  gbc-tile-packer check room.png\n"
             "  gbc-tile-packer check room.png --console dmg\n"
             "  gbc-tile-packer check hero.png --kind sprite --sprites hero.json\n"
+            "  gbc-tile-packer check room.png --debug-png room-debug.png\n"
             "\n"
             "limits follow Pan Docs: 8x8 tiles, 4 colors, object color 0\n"
             "transparent, 8+8 CGB palettes, 256 addressable tiles per VRAM\n"
@@ -72,6 +74,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--strict",
         action="store_true",
         help="exit 1 when the report has warnings as well as problems",
+    )
+    check.add_argument(
+        "--debug-png",
+        metavar="FILE",
+        help="write a PNG that outlines tiles over the color or palette limit",
+    )
+    check.add_argument(
+        "--debug-scale",
+        type=int,
+        default=1,
+        help="integer scale for --debug-png, from 1 to 8 (default: 1)",
     )
     check.set_defaults(func=cmd_check)
 
@@ -147,11 +160,26 @@ def cmd_check(args: argparse.Namespace) -> int:
         transparent=key,
         sprites=sprites,
     )
+    marked = _maybe_debug(args, result)
     if args.json:
-        sys.stdout.write(dumps_analysis(result))
+        payload = analysis_to_json(result)
+        if marked is not None:
+            payload["debug_png"] = {"path": args.debug_png, "marked": marked}
+        sys.stdout.write(dumps_payload(payload))
     else:
         sys.stdout.write(render_report(result))
+        if marked is not None:
+            noun = "tile" if marked == 1 else "tiles"
+            print(f"wrote {args.debug_png} ({marked} {noun} marked)")
     return _status(result, strict=args.strict)
+
+
+def _maybe_debug(args: argparse.Namespace, result) -> int | None:
+    if not getattr(args, "debug_png", None):
+        if getattr(args, "debug_scale", 1) not in {None, 1}:
+            raise UserError("--debug-scale applies to --debug-png")
+        return None
+    return write_debug_png(args.image, args.debug_png, result, scale=args.debug_scale)
 
 
 def cmd_pack(args: argparse.Namespace) -> int:
