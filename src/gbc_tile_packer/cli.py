@@ -1,20 +1,22 @@
 """Command line for gbc-tile-packer.
 
-check scores a PNG. Later commands pack the same analysis into GBDK and RGBDS
-files and paint a debug image.
+check scores a PNG. pack writes the GBDK and RGBDS files for the same image.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 
 from gbc_tile_packer import __version__
 from gbc_tile_packer.analyze import analyze
 from gbc_tile_packer.color import parse_hex_color
 from gbc_tile_packer.errors import UserError
-from gbc_tile_packer.report import dumps_analysis, render_report
+from gbc_tile_packer.pack import can_export, write_pack
+from gbc_tile_packer.report import analysis_to_json, dumps_analysis, render_report
 from gbc_tile_packer.sprites import load_sprites
+from gbc_tile_packer.symbols import c_symbol
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -32,7 +34,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="gbc-tile-packer",
         description=(
             "Check Game Boy and Game Boy Color art against tile, palette, "
-            "and sprite limits."
+            "and sprite limits, and pack it for GBDK and RGBDS."
         ),
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -72,6 +74,45 @@ def build_parser() -> argparse.ArgumentParser:
         help="exit 1 when the report has warnings as well as problems",
     )
     check.set_defaults(func=cmd_check)
+
+    pack = sub.add_parser(
+        "pack",
+        help="dedupe tiles and write GBDK and RGBDS files",
+        description=(
+            "Deduplicate tiles, assign palettes, and write 2bpp tile data, "
+            "a tilemap, attributes, and palettes."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "examples:\n"
+            "  gbc-tile-packer pack room.png --out build/\n"
+            "  gbc-tile-packer pack hero.png --kind sprite --format gbdk --out build/\n"
+            "\n"
+            "RGBDS files match rgbgfx: .2bpp .tilemap .attrmap .pal\n"
+            "GBDK files are a .h and a .c using set_bkg_data / set_sprite_data and RGB().\n"
+            "\n"
+            "Christopher Espinoza, Seven Swords Productions."
+        ),
+    )
+    _add_image_options(pack)
+    pack.add_argument("--out", required=True, metavar="DIR", help="directory to write into")
+    pack.add_argument(
+        "--format",
+        choices=("gbdk", "rgbds", "both"),
+        default="both",
+        help="gbdk, rgbds, or both (default: both)",
+    )
+    pack.add_argument(
+        "--name",
+        help="C identifier and file stem (default: the image file name)",
+    )
+    pack.add_argument("--json", action="store_true", help="print the report as JSON")
+    pack.add_argument(
+        "--strict",
+        action="store_true",
+        help="exit 1 when the report has warnings as well as problems",
+    )
+    pack.set_defaults(func=cmd_pack)
     return parser
 
 
@@ -110,8 +151,41 @@ def cmd_check(args: argparse.Namespace) -> int:
         sys.stdout.write(dumps_analysis(result))
     else:
         sys.stdout.write(render_report(result))
+    return _status(result, strict=args.strict)
+
+
+def cmd_pack(args: argparse.Namespace) -> int:
+    key = parse_hex_color(args.transparent) if args.transparent else None
+    result = analyze(
+        args.image,
+        console=args.console,
+        kind=args.kind,
+        transparent=key,
+    )
+    symbol = c_symbol(args.name) if args.name else c_symbol(args.image)
+    formats = {"gbdk", "rgbds"} if args.format == "both" else {args.format}
+    written = write_pack(result, args.out, symbol=symbol, formats=formats) if can_export(result) else []
+    if args.json:
+        payload = analysis_to_json(result)
+        payload["wrote"] = [path.name for path in written]
+        sys.stdout.write(dumps_payload(payload))
+    else:
+        sys.stdout.write(render_report(result))
+        if not can_export(result):
+            print("not writing output until the problems above are fixed", file=sys.stderr)
+        else:
+            for path in written:
+                print(f"wrote {path}")
+    return _status(result, strict=args.strict)
+
+
+def dumps_payload(payload: dict) -> str:
+    return json.dumps(payload, indent=2) + "\n"
+
+
+def _status(result, *, strict: bool) -> int:
     if result.problems:
         return 1
-    if args.strict and result.warnings:
+    if strict and result.warnings:
         return 1
     return 0

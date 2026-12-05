@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "gbc-tile-packer"
 version = "1.0.0"
-description = "Check PNG art against Game Boy and Game Boy Color tile, palette, and sprite limits."
+description = "Check PNG art against Game Boy and Game Boy Color limits, and pack it for GBDK and RGBDS."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"

@@ -176,7 +176,9 @@ def _tiles_section(lines: list[str], analysis: Analysis) -> None:
             f"  pattern storage: {storage} "
             f"({TILES_STORED_PER_BANK} per bank at $8000-$97FF)"
         )
-    if analysis.stored_count > budget:
+    if unencoded and analysis.stored_count == 0:
+        lines.append("  nothing stored")
+    elif analysis.stored_count > budget:
         lines.append("  over budget")
     else:
         lines.append("  within budget")
