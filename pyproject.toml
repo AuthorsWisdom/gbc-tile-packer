@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gbc-tile-packer"
+version = "1.0.0"
+description = "Check PNG art against Game Boy and Game Boy Color tile, palette, and sprite limits."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [{ name = "Christopher Espinoza" }]
+keywords = ["gameboy", "game-boy-color", "gbdk", "rgbds", "tiles"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Games/Entertainment",
+    "Topic :: Multimedia :: Graphics",
+]
+dependencies = ["Pillow>=10"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+gbc-tile-packer = "gbc_tile_packer.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/AuthorsWisdom/gbc-tile-packer"
+Repository = "https://github.com/AuthorsWisdom/gbc-tile-packer"
+Issues = "https://github.com/AuthorsWisdom/gbc-tile-packer/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
